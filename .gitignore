@@ -1,0 +1,4 @@
+build/
+morse_*.wav
+morse_*.txt
+*.o
