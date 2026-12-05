@@ -1,45 +1,15 @@
 #!/usr/bin/env bash
-# ---------------------------------------------------------------------------
-#  ./run            build if needed, then start MorseWave (main menu)
-#  ./run build      (re)build only
-#  ./run test       build and run all tests
-#  ./run clean      delete the build folder
-#  ./run <args>     anything else goes to the program, e.g.
-#                   ./run encode --text "SOS" -o sos.wav
-#                   ./run decode sos.wav
-#
-#  Works in the MSYS2 MINGW64 shell (Windows) and on Linux/macOS.
-# ---------------------------------------------------------------------------
+# ./run            build if needed, then start MorseWave
+# ./run check      build and run the tests  (same as: make check)
+# ./run <args>     pass arguments to the program, e.g.  ./run encode --text "SOS" -o sos.wav
 cd "$(dirname "$0")" || exit 1
-BUILD=build
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WIN=1 ;; *) WIN=0 ;; esac
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WIN=1; EXE=morsewave.exe ;; *) WIN=0; EXE=morsewave ;; esac
 
-build() {
-    command -v cmake >/dev/null || { echo "cmake not found (see README, 'Build on Windows')"; exit 1; }
-    command -v nasm  >/dev/null || { echo "nasm not found (see README, 'Build on Windows')"; exit 1; }
-    gen=()
-    [ "$WIN" = 1 ] && gen=(-G Ninja)
-    [ -f "$BUILD/CMakeCache.txt" ] || cmake -S . -B "$BUILD" "${gen[@]}" -DCMAKE_BUILD_TYPE=Release || exit 1
-    cmake --build "$BUILD" || exit 1
-}
+if [ "$1" = "check" ]; then exec make check; fi
+make --no-print-directory -q "$EXE" 2>/dev/null || make --no-print-directory || exit 1
 
-exe="$BUILD/morsewave"
-[ "$WIN" = 1 ] && exe="$BUILD/morsewave.exe"
-
-case "$1" in
-    build) build; exit $? ;;
-    clean) rm -rf "$BUILD"; echo "build folder removed"; exit 0 ;;
-    test)  build; ctest --test-dir "$BUILD" --output-on-failure; exit $? ;;
-esac
-
-[ -x "$exe" ] || build
-[ "$WIN" = 1 ] && export PATH="/mingw64/bin:$PATH"       # finds libportaudio-2.dll
-
-# The MSYS2 window (mintty) is not a real Windows console. winpty gives the
-# program one; without it only the non-menu commands work.
-if [ "$WIN" = 1 ] && [ -z "$WT_SESSION" ] && [ -n "$MSYSTEM" ] && [ -t 0 ] && [ $# -eq 0 ]; then
-    if command -v winpty >/dev/null; then exec winpty "$exe"; fi
-    echo "Note: no 'winpty' found. Install it with:  pacman -S winpty"
-    echo "      (or run ./run from Windows Terminal / PowerShell / cmd through bash)."
+# The MSYS2 window (mintty) is not a real Windows console; winpty provides one for the menu.
+if [ "$WIN" = 1 ] && [ $# -eq 0 ] && [ -z "$WT_SESSION" ] && command -v winpty >/dev/null; then
+    exec winpty "./$EXE"
 fi
-exec "$exe" "$@"
+exec "./$EXE" "$@"

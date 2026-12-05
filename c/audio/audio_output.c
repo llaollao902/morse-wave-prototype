@@ -13,7 +13,7 @@
 #include <stdatomic.h>
 
 /* Test hook: MORSEWAVE_FAKE_OUTPUT=1 pretends a speaker exists (nothing is played),
- * so the playback and live-keying screens can be exercised without audio hardware. */
+ * so the playback screens can be exercised without audio hardware. */
 static int fake_output(void) { const char *e = getenv("MORSEWAVE_FAKE_OUTPUT"); return e && *e == '1'; }
 
 int mw_audio_available(void) { return 1; }
@@ -203,91 +203,6 @@ int mw_audio_device_info(int index, char *name, size_t cap, int *in_ch, int *out
     return MW_OK;
 }
 
-/* ---- live tone ---------------------------------------------------------------- */
-
-struct mw_tone_player {
-    PaStream *stream;
-    mw_tonegen_t gen;
-    atomic_int key;
-    int channels;
-};
-
-static int tone_callback(const void *in, void *outv, unsigned long frames,
-                         const PaStreamCallbackTimeInfo *ti, PaStreamCallbackFlags fl, void *user)
-{
-    (void)in; (void)ti; (void)fl;
-    mw_tone_player_t *p = user;
-    int16_t *out = outv;
-    int16_t mono[1024];
-    mw_tonegen_set_key(&p->gen, atomic_load(&p->key));
-    unsigned long done = 0;
-    while (done < frames) {
-        size_t n = frames - done > 1024 ? 1024 : (size_t)(frames - done);
-        mw_tonegen_render(&p->gen, mono, n);                       /* assembly */
-        for (size_t i = 0; i < n; i++)
-            for (int c = 0; c < p->channels; c++) out[(done + i) * p->channels + c] = mono[i];
-        done += n;
-    }
-    return paContinue;
-}
-
-int mw_tone_player_start(mw_tone_player_t **out, uint32_t rate, double tone_hz, double volume,
-                         int device, char *err, size_t errcap)
-{
-    *out = NULL;
-    if (mw_audio_init(err, errcap) != MW_OK) return MW_ERR_AUDIO;
-    if (fake_output()) {
-        mw_tone_player_t *f = calloc(1, sizeof *f);
-        if (!f) return MW_ERR_MEMORY;
-        *out = f;                                  /* stream == NULL: nothing is played */
-        return MW_OK;
-    }
-    int dev = device >= 0 ? device : mw_audio_default_output();
-    if (dev < 0) { snprintf(err, errcap, "No speaker (audio output device) is available."); return MW_ERR_AUDIO; }
-    const PaDeviceInfo *di = Pa_GetDeviceInfo(dev);
-    if (!di || di->maxOutputChannels < 1) {
-        snprintf(err, errcap, "Device %d cannot play audio (no output channels).", dev);
-        return MW_ERR_AUDIO;
-    }
-    mw_tone_player_t *p = calloc(1, sizeof *p);
-    if (!p) return MW_ERR_MEMORY;
-    mw_tonegen_init(&p->gen, rate, tone_hz, volume);
-    atomic_init(&p->key, 0);
-    PaError e = paInvalidDevice;
-    for (int ch = 1; ch <= 2 && ch <= di->maxOutputChannels; ch++) {
-        PaStreamParameters sp = { dev, ch, paInt16, di->defaultLowOutputLatency, NULL };
-        p->channels = ch;
-        e = Pa_OpenStream(&p->stream, NULL, &sp, rate, paFramesPerBufferUnspecified, paClipOff,
-                          tone_callback, p);
-        if (e == paNoError) break;
-    }
-    if (e != paNoError) {
-        snprintf(err, errcap, "Cannot open '%s' at %u Hz: %s", di->name, rate, Pa_GetErrorText(e));
-        free(p);
-        return MW_ERR_AUDIO;
-    }
-    e = Pa_StartStream(p->stream);
-    if (e != paNoError) {
-        snprintf(err, errcap, "Cannot start the audio stream: %s", Pa_GetErrorText(e));
-        Pa_CloseStream(p->stream);
-        free(p);
-        return MW_ERR_AUDIO;
-    }
-    *out = p;
-    return MW_OK;
-}
-
-void mw_tone_player_key(mw_tone_player_t *p, int down) { if (p) atomic_store(&p->key, down != 0); }
-
-void mw_tone_player_stop(mw_tone_player_t *p)
-{
-    if (!p) return;
-    if (!p->stream) { free(p); return; }
-    Pa_AbortStream(p->stream);
-    Pa_CloseStream(p->stream);
-    free(p);
-}
-
 #else  /* ---- built without PortAudio ---------------------------------------- */
 
 int mw_audio_available(void) { return 0; }
@@ -303,13 +218,6 @@ int mw_audio_default_input(void) { return -1; }
 const char *mw_audio_device_name(int index, int output) { (void)index; (void)output; return "(none)"; }
 int mw_audio_device_count(void) { return 0; }
 int mw_audio_device_info(int i, char *n, size_t c, int *a, int *b) { (void)i; (void)n; (void)c; (void)a; (void)b; return MW_ERR_AUDIO; }
-int mw_tone_player_start(mw_tone_player_t **out, uint32_t r, double hz, double v, int d, char *err, size_t cap)
-{
-    (void)r; (void)hz; (void)v; (void)d; *out = NULL;
-    return mw_audio_init(err, cap);
-}
-void mw_tone_player_key(mw_tone_player_t *p, int down) { (void)p; (void)down; }
-void mw_tone_player_stop(mw_tone_player_t *p) { (void)p; }
 int mw_player_start(mw_player_t **out, const int16_t *s, size_t n, uint32_t r, int d, char *err, size_t cap)
 {
     (void)s; (void)n; (void)r; (void)d; *out = NULL;

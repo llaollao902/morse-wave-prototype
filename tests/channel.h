@@ -187,7 +187,7 @@ static inline int human_keying(const char *text, double wpm, double sigma, doubl
     return n;
 }
 
-/* Audio produced by a tone generator whose key follows `ev` (the live keying path). */
+/* Audio produced by a tone generator whose key follows `ev` (hand keying with fades). */
 static inline int16_t *render_key(const key_ev_t *ev, int n, uint32_t rate, double hz, double vol,
                                   double lead_s, double tail_s, size_t *out_n)
 {
@@ -195,13 +195,17 @@ static inline int16_t *render_key(const key_ev_t *ev, int n, uint32_t rate, doub
     for (int i = 0; i < n; i++) total_ms += ev[i].ms;
     size_t cap = (size_t)(total_ms * rate / 1000.0) + rate;
     int16_t *out = malloc(cap * sizeof *out);
-    mw_tonegen_t g;
-    mw_tonegen_init(&g, rate, hz, vol);
+    double phase = 0, gain = 0, step = 1.0 / (0.005 * rate);     /* 5 ms linear fade in/out */
     size_t pos = 0;
-    #define EMIT(ms_, down_) do { mw_tonegen_set_key(&g, down_); \
+    #define EMIT(ms_, down_) do { double target_ = (down_) ? 1.0 : 0.0; \
         size_t k_ = (size_t)((ms_) * rate / 1000.0 + 0.5); \
         if (pos + k_ > cap) k_ = cap - pos; \
-        mw_tonegen_render(&g, out + pos, k_); pos += k_; } while (0)
+        for (size_t i_ = 0; i_ < k_; i_++) { \
+            if (gain < target_) { gain += step; if (gain > target_) gain = target_; } \
+            else if (gain > target_) { gain -= step; if (gain < target_) gain = target_; } \
+            out[pos + i_] = (int16_t)lrint(32767.0 * vol * gain * sin(phase)); \
+            phase += 2 * M_PI * hz / rate; } \
+        pos += k_; } while (0)
     EMIT(lead_s * 1000.0, 0);
     for (int i = 0; i < n; i++) EMIT(ev[i].ms, ev[i].down);
     EMIT(tail_s * 1000.0, 0);

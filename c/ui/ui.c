@@ -169,7 +169,7 @@ static void draw_main(void)
 {
     ui_header("Main menu");
     ui_line(8,  "   " C_BOLD C_GREEN "[1]" C_RESET "  " C_BOLD "Encoder" C_RESET "    text  \xE2\x86\x92  Morse beeps");
-    ui_line(9,  "        " C_DIM "from a text file, typed text (saves a .wav), or live spacebar keying" C_RESET);
+    ui_line(9,  "        " C_DIM "from a text file or typed text; saves a .wav and can play it" C_RESET);
     ui_line(11, "   " C_BOLD C_GREEN "[2]" C_RESET "  " C_BOLD "Decoder" C_RESET "    Morse beeps  \xE2\x86\x92  text");
     ui_line(12, "        " C_DIM "listens through the microphone, or reads a .wav file" C_RESET);
     ui_line(14, "   " C_BOLD C_GREEN "[3]" C_RESET "  " C_BOLD "Settings" C_RESET "   speed, pitch, volume, sensitivity, audio devices");

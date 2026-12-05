@@ -34,7 +34,5 @@ static inline double rnd_gauss(void)
 }
 
 /* ---- ABI probe (tests/abi_probe.asm) ------------------------------------- */
-typedef struct { void *fn; uint64_t a1, a2, a3, a4, ret, violated; } abi_call_t;
-void mw_abi_probe(abi_call_t *c);
 
 #endif

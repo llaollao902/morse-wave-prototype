@@ -1,4 +1,4 @@
-/* encoder.h -- text -> Morse audio (WAV samples), and the live-key tone generator. */
+/* encoder.h -- text -> Morse audio (WAV samples). */
 #ifndef MW_ENCODER_H
 #define MW_ENCODER_H
 
@@ -40,18 +40,5 @@ int mw_render_notation(const char *notation, const mw_enc_cfg_t *cfg,
 
 /* Reads a whole text file (up to 1 MB) into a malloc'd, NUL-terminated string. */
 int mw_load_text_file(const char *path, char **text);
-
-/* ---- live keying: a tone that follows a gate (key up / key down) ---------- */
-typedef struct {
-    mw_osc_t  osc;
-    mw_ramp_t ramp;
-    uint32_t  rate;
-    int       key_down;
-} mw_tonegen_t;
-
-void mw_tonegen_init(mw_tonegen_t *g, uint32_t rate, double tone_hz, double volume);
-void mw_tonegen_set_key(mw_tonegen_t *g, int down);       /* glides in/out over ~5 ms */
-/* Produces n samples: the tone multiplied by the gliding gain (assembly). */
-void mw_tonegen_render(mw_tonegen_t *g, int16_t *out, size_t n);
 
 #endif

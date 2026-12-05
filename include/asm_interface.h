@@ -34,17 +34,6 @@ static_assert(offsetof(mw_osc_t, phase_inc) == 4,     "asm offset");
 static_assert(offsetof(mw_osc_t, amplitude_q15) == 8, "asm offset");
 static_assert(offsetof(mw_osc_t, lut) == 16,          "asm offset");
 
-/* ---- gain ramp state used by mw_ramp_gain (layout is ABI!) ---------------- */
-typedef struct mw_ramp {
-    int32_t gain_q16;              /* +0   current gain, 65536 = 1.0 (in/out)  */
-    int32_t target_q16;            /* +4   gain to glide toward                */
-    int32_t step_q16;              /* +8   max change per sample, > 0          */
-} mw_ramp_t;
-
-static_assert(offsetof(mw_ramp_t, gain_q16) == 0,   "asm offset");
-static_assert(offsetof(mw_ramp_t, target_q16) == 4, "asm offset");
-static_assert(offsetof(mw_ramp_t, step_q16) == 8,   "asm offset");
-
 /* ---- run record produced by mw_notation_to_runs (layout is ABI!) ---------- */
 typedef struct mw_run {
     uint32_t tone;                 /* +0   1 = beep, 0 = silence               */
@@ -57,8 +46,6 @@ static_assert(sizeof(mw_run_t) == 8, "asm record size");
 size_t   mw_synth_tone(int16_t *out, size_t n, mw_osc_t *o);
 /* Linear fade-in over the first `ramp` samples and fade-out over the last. */
 void     mw_apply_fade(int16_t *buf, size_t n, size_t ramp);
-/* Multiplies buf[] by a gain that glides toward r->target_q16. Returns n. */
-size_t   mw_ramp_gain(int16_t *buf, size_t n, mw_ramp_t *r);
 
 /* ======== asm/encoder/text.asm =========================================== */
 /* Text -> notation ("SOS HI" -> "... --- ... / .... .."). Unknown characters are

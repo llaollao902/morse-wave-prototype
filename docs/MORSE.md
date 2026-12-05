@@ -54,8 +54,8 @@ file and the live microphone. Audio can arrive in blocks of any size.
 4. **Speed.** The speed of the sender is not assumed. After every run the decoder looks at the
    last 24 runs and chooses the unit length `u` that best explains them: beeps close to 1u or 3u,
    silences close to 1u, 3u or 7u (a robust least-squares fit on the logarithm of the lengths,
-   with a weak preference for the previous value). This is what lets it follow a person who
-   keys by hand at an uneven speed.
+   with a weak preference for the previous value). This lets it follow a sender whose
+   speed is not exactly the Settings value.
 5. **Letters and words.** Beeps accumulate into a letter. A silence longer than 2u ends the
    letter, longer than 5u ends the word. A beep of 2u or more is a dash, otherwise a dot. The
    dots and dashes are packed into a small number by the recursive assembly routine `mw_pack_pattern_rec` and looked up

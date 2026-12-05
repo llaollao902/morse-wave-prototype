@@ -97,6 +97,3 @@ default rel
 %define OSC_AMPLITUDE    8
 %define OSC_LUT          16
 %define OSC_LUT_SHIFT    20       ; 32-bit phase -> 12-bit table index
-%define RAMP_GAIN        0
-%define RAMP_TARGET      4
-%define RAMP_STEP        8

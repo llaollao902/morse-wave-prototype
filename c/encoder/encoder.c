@@ -171,28 +171,3 @@ int mw_load_text_file(const char *path, char **text)
     *text = buf;
     return MW_OK;
 }
-
-/* ---- live keying ------------------------------------------------------------ */
-
-void mw_tonegen_init(mw_tonegen_t *g, uint32_t rate, double tone_hz, double volume)
-{
-    memset(g, 0, sizeof *g);
-    g->rate = rate;
-    osc_init(&g->osc, rate, tone_hz, volume);
-    g->ramp.gain_q16 = 0;
-    g->ramp.target_q16 = 0;
-    int step = (int)(65536.0 / (FADE_SECONDS * rate));
-    g->ramp.step_q16 = step < 1 ? 1 : step;
-}
-
-void mw_tonegen_set_key(mw_tonegen_t *g, int down)
-{
-    g->key_down = down != 0;
-    g->ramp.target_q16 = down ? 65536 : 0;
-}
-
-void mw_tonegen_render(mw_tonegen_t *g, int16_t *out, size_t n)
-{
-    mw_synth_tone(out, n, &g->osc);                            /* assembly */
-    mw_ramp_gain(out, n, &g->ramp);                            /* assembly */
-}

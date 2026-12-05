@@ -1,11 +1,10 @@
-/* ui_encoder.c -- the Encoder screens: text file, typed message, live spacebar key. */
+/* ui_encoder.c -- the Encoder screens: text file or typed message. */
 #define _POSIX_C_SOURCE 200809L
 #include "ui.h"
 #include "settings.h"
 #include "audio.h"
 #include "encoder.h"
 #include "decoder.h"
-#include "keyboard.h"
 #include "morse.h"
 #include <stdlib.h>
 #include <string.h>
@@ -153,99 +152,6 @@ static void mode_typed(void)
     convert_and_offer(text, src);
 }
 
-/* ---- live spacebar keying ----------------------------------------------------------- */
-
-static void mode_live(void)
-{
-    char err[300];
-    mw_tone_player_t *tp = NULL;
-    mw_enc_cfg_t cfg;
-    settings_enc_cfg(&cfg);
-    if (mw_tone_player_start(&tp, cfg.rate, cfg.tone_hz, cfg.volume, g_set.out_device, err, sizeof err) != MW_OK) {
-        ui_message("Encoder", "Live keying needs the speaker.\n%s", err);
-        return;
-    }
-    mw_keyboard_init();
-    int keyup = mw_keyboard_has_keyup();
-
-    /* a silent copy of the tone feeds a local decoder, so you see what your keying means */
-    mw_tonegen_t local;
-    mw_tonegen_init(&local, cfg.rate, cfg.tone_hz, cfg.volume);
-    mw_dec_cfg_t dc;
-    settings_dec_cfg(&dc);
-    mw_decoder_t *dec = mw_decoder_new(&dc);
-
-    ui_clear();
-    ui_header("Encoder > Live spacebar keying");
-    if (keyup) {
-        ui_line(8, "  HOLD the SPACE bar to beep. A short press is a dot, a long press is a dash.");
-        ui_line(9, "  Leave a pause between letters (about 3 dots) and a longer one between words.");
-    } else {
-        ui_line(8, "  This system's terminal cannot see the key being released, so SPACE toggles:");
-        ui_line(9, "  press SPACE once to start the beep and again to stop it.");
-    }
-
-    int key = 0, nbeeps = 0;
-    double t_start = mw_now_seconds(), t_down = 0, last_draw = 0;
-    size_t fed = 0;
-    double recent[10]; int nrecent = 0;
-    int changed = 1;
-    int16_t buf[2048];
-    int ch = -1;
-    for (;;) {
-        ch = term_poll_key();
-        if (ch == 'q' || ch == 'Q') break;
-        if (ch == 'c' || ch == 'C') { mw_decoder_reset(dec); nrecent = 0; nbeeps = 0; changed = 1; }
-
-        int down = mw_space_state(ch);      /* Windows: the real key state; elsewhere: SPACE toggles */
-        double now = mw_now_seconds();
-        if (down != key) {
-            key = down;
-            mw_tone_player_key(tp, key);
-            mw_tonegen_set_key(&local, key);
-            if (key) t_down = now;
-            else {
-                double ms = (now - t_down) * 1000.0;
-                if (nrecent == 10) { memmove(recent, recent + 1, 9 * sizeof recent[0]); nrecent--; }
-                recent[nrecent++] = ms;
-                nbeeps++;
-            }
-            changed = 1;
-        }
-        /* keep the local decoder's clock in step with real time */
-        size_t target = (size_t)((now - t_start) * cfg.rate);
-        while (fed < target) {
-            size_t chunk = target - fed > 2048 ? 2048 : target - fed;
-            mw_tonegen_render(&local, buf, chunk);
-            mw_decoder_feed(dec, buf, chunk);
-            fed += chunk;
-        }
-
-        if (changed || now - last_draw > 0.05) {
-            last_draw = now; changed = 0;
-            ui_line(11, key ? "  " C_INV C_GREEN "    \xE2\x96\xB6  BEEP  \xE2\x97\x80    " C_RESET "                     "
-                            : "  " C_DIM "    \xC2\xB7  silent  \xC2\xB7    " C_RESET "                     ");
-            char row[200] = "";
-            size_t o = 0;
-            for (int i = 0; i < nrecent && o + 24 < sizeof row; i++)
-                o += (size_t)snprintf(row + o, sizeof row - o, "%s%.0f ms ", recent[i] >= 2.0 * dec->unit_ms ? "\xE2\x80\x94" : "\xC2\xB7", recent[i]);
-            ui_line(13, "  Your last beeps:  %s", row);
-            char shown[96];
-            snprintf(shown, sizeof shown, "%.60s%s%s", dec->text, dec->partial[0] ? " " : "", dec->partial);
-            ui_line(15, "  Decoded from your keying:  " C_BOLD "%s" C_RESET, shown);
-            ui_line(16, C_DIM "  %d beeps sent  \xC2\xB7  estimated speed %.1f WPM" C_RESET, nbeeps, dec->wpm);
-            ui_footer("Q = back   C = clear the local display   (the other laptop hears the beeps)");
-            term_flush();
-        }
-        mw_sleep_ms(1);
-    }
-    mw_tone_player_key(tp, 0);
-    mw_sleep_ms(30);
-    mw_tone_player_stop(tp);
-    mw_keyboard_done();
-    mw_decoder_free(dec);
-}
-
 /* ---- Encoder menu ---------------------------------------------------------------------- */
 
 void ui_encoder(void)
@@ -255,16 +161,14 @@ void ui_encoder(void)
         ui_header("Encoder   text  \xE2\x86\x92  Morse beeps");
         ui_line(8,  "   " C_BOLD C_GREEN "[1]" C_RESET "  Text file            read a message from a .txt file, make a .wav");
         ui_line(10, "   " C_BOLD C_GREEN "[2]" C_RESET "  Type a message       type the text here, make a .wav");
-        ui_line(12, "   " C_BOLD C_GREEN "[3]" C_RESET "  Live spacebar key    hold SPACE and the speaker beeps right away");
-        ui_line(14, "   " C_BOLD C_GREEN "[4]" C_RESET "  Back");
-        ui_line(16, C_DIM "   Speed %.1f WPM  \xC2\xB7  Pitch %.0f Hz  \xC2\xB7  Volume %.0f%%   (change in Settings)" C_RESET,
+        ui_line(12, "   " C_BOLD C_GREEN "[3]" C_RESET "  Back");
+        ui_line(14, C_DIM "   Speed %.1f WPM  \xC2\xB7  Pitch %.0f Hz  \xC2\xB7  Volume %.0f%%   (change in Settings)" C_RESET,
                 g_set.wpm, g_set.tone_hz, g_set.volume * 100.0);
-        ui_footer("Press 1, 2, 3 or 4");
+        ui_footer("Press 1, 2 or 3");
         term_flush();
         int k = ui_wait_key();
         if (k == '1') mode_file();
         else if (k == '2') mode_typed();
-        else if (k == '3') mode_live();
-        else if (k == '4' || k == 'b' || k == 'B' || k == 'q' || k == 'Q') return;
+        else if (k == '3' || k == 'b' || k == 'B' || k == 'q' || k == 'Q') return;
     }
 }

@@ -123,7 +123,7 @@ int main(int argc, char **argv)
     }
     if (!term_is_interactive()) {
         fprintf(stderr, "MorseWave's menu needs a real terminal.\n"
-                        "On Windows run it from Windows Terminal, PowerShell or cmd (see README: ./run).\n"
+                        "On Windows run it from Windows Terminal, PowerShell or cmd, or in the MSYS2 window as: winpty ./morsewave\n"
                         "Scripted use: morsewave encode ... / morsewave decode ...  (morsewave --help)\n");
         return 2;
     }

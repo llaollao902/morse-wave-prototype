@@ -5,7 +5,6 @@
 ;   mw_synth_tone   one stretch of a sine tone, from a sine lookup table and a
 ;                   32-bit phase accumulator (a tiny DDS oscillator)
 ;   mw_apply_fade   linear fade-in / fade-out of a PCM buffer (no key clicks)
-;   mw_ramp_gain    per-sample gain that glides toward a target (live keying)
 ;
 ; See docs/ASSEMBLY.md.  ABI glue: mw_abi.inc.
 ; =============================================================================
@@ -16,7 +15,6 @@ section .text
 
 MW_GLOBAL mw_synth_tone
 MW_GLOBAL mw_apply_fade
-MW_GLOBAL mw_ramp_gain
 
 ; -----------------------------------------------------------------------------
 ; size_t mw_synth_tone(int16_t *out, size_t n, mw_osc_t *o)
@@ -104,54 +102,6 @@ mw_apply_fade:
     cmp     r8, rcx
     jb      .loop
 .done:
-    MW_LEAVE
-
-; -----------------------------------------------------------------------------
-; size_t mw_ramp_gain(int16_t *buf, size_t n, mw_ramp_t *r)
-;
-;   RDI = buf   RSI = n samples   RDX = r:
-;                 +0 s32 gain_q16    current gain (0 .. 65536 = 1.0), in/out
-;                 +4 s32 target_q16  gain to glide toward
-;                 +8 s32 step_q16    maximum change per sample (> 0)
-;   returns RAX = n
-;
-;   For each sample the gain moves one step toward the target (never past it),
-;   then   buf[i] = (buf[i] * gain) >> 16.   The live spacebar key uses this to
-;   fade the tone in and out over a few milliseconds when the key goes down/up.
-; -----------------------------------------------------------------------------
-mw_ramp_gain:
-    MW_ENTER
-    mov     r8d,  [rdx + RAMP_GAIN]
-    mov     r9d,  [rdx + RAMP_TARGET]
-    mov     r10d, [rdx + RAMP_STEP]
-    mov     rax,  rsi
-    test    rsi, rsi
-    jz      .done
-.loop:
-    cmp     r8d, r9d
-    je      .apply
-    jl      .up
-    sub     r8d, r10d                   ; gliding down
-    cmp     r8d, r9d
-    jge     .apply
-    mov     r8d, r9d                    ; do not undershoot
-    jmp     .apply
-.up:
-    add     r8d, r10d                   ; gliding up
-    cmp     r8d, r9d
-    jle     .apply
-    mov     r8d, r9d                    ; do not overshoot
-.apply:
-    movsx   r11, word [rdi]
-    movsxd  rcx, r8d
-    imul    r11, rcx                    ; 64-bit: |x| * 2^16 can exceed 32 bits
-    sar     r11, 16
-    mov     [rdi], r11w
-    add     rdi, 2
-    dec     rsi
-    jnz     .loop
-.done:
-    mov     [rdx + RAMP_GAIN], r8d
     MW_LEAVE
 
 MW_NOEXEC_STACK

@@ -23,8 +23,8 @@ and calls these routines for the actual computation.
 | The stack | `morse_table.asm` recursion, saved registers in every routine, `text.asm` keeps a pointer on the stack | `push`/`pop`, stack frames |
 | CALL / RET and calling conventions | `mw_abi.inc` | one source supports System V (Linux) and Microsoft x64 (Windows) |
 | Multi-module programs | 8 `.asm` files plus 9 C files | `text.asm` calls `mw_morse_pattern_i` in `morse_table.asm` through `extern` |
-| Interfacing assembly with C | `include/asm_interface.h` | prototypes, struct layouts checked with `static_assert`, 25 exported routines |
-| Reentrant subprograms | all routines | no writable global state except the one-time table build; `tests/test_modules.c` runs 8 threads at once on Linux |
+| Interfacing assembly with C | `include/asm_interface.h` | prototypes, struct layouts checked with `static_assert`, 24 exported routines |
+| Reentrant subprograms | all routines | no writable global state except the one-time table build (done by `main` before anything else) |
 | Recursive subprograms | `morse_table.asm` `mw_pack_pattern_rec`, used by `mw_morse_char` | non-tail recursion: the last symbol is handled after the recursive call returns |
 | Arrays | table records (10 bytes each), `by_char` and `by_code` lookup arrays, run records, frame lengths | indexing, fixed-size records |
 | Strings | `text.asm` (scan, measure, copy with `rep movsb`), `letters.asm`, `timeline.asm` | NUL-terminated strings |
@@ -43,9 +43,8 @@ and calls these routines for the actual computation.
 | `mw_format_binary(v, n, out)`, `mw_format_hex(v, n, out)` | morse_table | number -> digits | chart |
 | `mw_morse_encode_asm(text, out, cap, skipped)` | text | text -> notation (`"... --- ... / .. "`), counts unknown characters | encoder |
 | `mw_notation_to_runs(nt, runs, beeps)`, `mw_runs_total_units(runs, n)` | timeline | notation -> array of (beep or silence, units) | encoder |
-| `mw_synth_tone(out, n, osc)` | synth | direct digital synthesis: 4096-entry Q15 sine table, 32-bit phase accumulator | encoder, live key |
+| `mw_synth_tone(out, n, osc)` | synth | direct digital synthesis: 4096-entry Q15 sine table, 32-bit phase accumulator | encoder |
 | `mw_apply_fade(buf, n, ramp)` | synth | linear fade-in/out so a beep has no click | encoder |
-| `mw_ramp_gain(buf, n, ramp)` | synth | per-sample gain gliding to a target | live spacebar key |
 | `mw_wav_header(out, n, rate)` | wavhdr | the 44-byte header | WAV writer |
 | `mw_load_le16/le32`, `mw_load_be32`, `mw_store_be32`, `mw_bswap32`, `mw_endian_probe` | wavhdr | byte-order helpers | WAV reader, tests |
 | `mw_goertzel_power(x, n, coeff, power)` | detect | energy of one frequency in a block | decoder (every 5 ms frame) |
@@ -75,10 +74,8 @@ no C involved. The exported routine is only `MW_ENTER`, `call x_i`, `MW_LEAVE`.
 
 ## Tests
 
-`tests/abi_probe.asm` loads canary values into every callee-saved register, calls a routine with
-the native convention and reports which registers changed. `tests/test_asm.c` and
-`tests/test_modules.c` run it for every exported routine and compare each routine with a plain C
-reference (random inputs for the string, array and bit routines).
+`tests/test_asm.c` compares every exported routine with a plain C reference (random inputs for the string,
+array and bit routines). Run it with `make check`.
 
 What is **not** verified: the Windows calling-convention path has been assembled (`-f win64`) and the
 program cross-compiled, but never run, because there is no Windows machine here.

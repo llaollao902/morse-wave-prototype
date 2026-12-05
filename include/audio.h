@@ -29,15 +29,6 @@ size_t mw_player_position(const mw_player_t *p);
 int    mw_player_finished(const mw_player_t *p);
 void   mw_player_stop(mw_player_t *p);          /* stops and frees               */
 
-/* ---- live tone (spacebar keying) --------------------------------------------
- * A low-latency output stream that plays a steady beep while the key is "down".
- * The tone is generated inside the audio callback by the assembly routines. */
-typedef struct mw_tone_player mw_tone_player_t;
-int    mw_tone_player_start(mw_tone_player_t **out, uint32_t rate, double tone_hz, double volume,
-                            int device, char *err, size_t errcap);
-void   mw_tone_player_key(mw_tone_player_t *p, int down);      /* thread-safe */
-void   mw_tone_player_stop(mw_tone_player_t *p);
-
 /* ---- capture (receiver) -------------------------------------------------- */
 typedef struct mw_recorder mw_recorder_t;
 int      mw_recorder_start(mw_recorder_t **out, uint32_t rate, int device,
